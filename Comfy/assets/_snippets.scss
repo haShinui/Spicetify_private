@@ -116,17 +116,21 @@
 					margin-bottom: 8px;
 				}
 
-				.main-nowPlayingBar-nowPlayingBar {
+				.main-nowPlayingBar-nowPlayingBar,
+				:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]) > div:has([data-testid="player-controls"]) {
 					padding: 0 8px 6px 0 !important;
 					margin-bottom: 0 !important;
 					background: var(--bg-img, var(--spice-player));
 					border-radius: var(--border-radius);
 
-					.playback-bar {
+					.playback-bar,
+					[data-testid="player-controls"] > div:has(> [data-testid="playback-position"]) {
 						position: absolute !important;
 
 						.playback-bar__progress-time-elapsed,
 						.main-playbackBarRemainingTime-container,
+						[data-testid="playback-position"],
+						[data-testid="playback-duration"],
 						.encore-text {
 							position: fixed;
 							bottom: 14px;
@@ -134,11 +138,13 @@
 						}
 
 						.playback-bar__progress-time-elapsed,
+						[data-testid="playback-position"],
 						.encore-text:first-of-type {
 							transform: translateX(calc(-100% - 20px));
 						}
 
 						.playback-bar__progress-time-elapsed::after,
+						[data-testid="playback-position"]::after,
 						.encore-text:first-of-type::after {
 							position: absolute;
 							left: calc(100% + 10px);
@@ -165,6 +171,7 @@
 						}
 
 						.playback-progressbar,
+						[data-testid="playback-progressbar"],
 						.x-progressBar-foreground {
 							height: 6px !important;
 							border-radius: 50px !important;
@@ -356,7 +363,9 @@
 		&.Smooth-Progress-Bar-Snippet {
 
 			.main-nowPlayingBar-center .playback-bar,
-			.main-nowPlayingBar-center .x-progressBar-foregroundWrapper {
+			.main-nowPlayingBar-center .x-progressBar-foregroundWrapper,
+			[data-testid="player-controls"] > div:has(> [data-testid="playback-position"]),
+			[data-testid="player-controls"] .x-progressBar-foregroundWrapper {
 
 				>div,
 				~div {
@@ -401,7 +410,8 @@
 		&.Hoverable-Timers-Snippet {
 
 			.playback-bar,
-			.pn5V0OzovI9p6b8nWq8p.gglUjikTBtMzCZFgSmpS {
+			.pn5V0OzovI9p6b8nWq8p.gglUjikTBtMzCZFgSmpS,
+			[data-testid="player-controls"] > div:has(> [data-testid="playback-position"]) {
 				>div {
 					transition: all 0.3s ease;
 					opacity: 0;
@@ -412,7 +422,8 @@
 					opacity: 1 !important;
 				}
 
-				.playback-progressbar {
+				.playback-progressbar,
+				> div:has(> [data-testid="playback-progressbar"]) {
 					opacity: 1 !important;
 				}
 			}

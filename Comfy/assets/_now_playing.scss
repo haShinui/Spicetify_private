@@ -29,121 +29,150 @@
 	}
 }
 
+// Custom Playbar Layout
+// Spotify 1.3.x rebuilt the playbar. Spicetify no longer maps most of the old class names
+// (.playback-bar, .main-nowPlayingBar-center, .playback-progressbar, ...) for 1.3.6+, so every
+// selector below pairs the legacy class with the data-testid Spotify ships in both old and new builds.
 :root #main.Custom-Playbar-Snippet:not(.Playbar-Above-Right-Panel-Snippet) .Root__top-container {
-	.Root__now-playing-bar {
-		.main-nowPlayingBar-container {
-			position: relative;
-			border-top: none;
-			flex-direction: column-reverse !important;
-			background-clip: text;
+	:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]) {
+		position: relative;
+		border-top: none;
+		flex-direction: column-reverse !important;
+		background-clip: text;
 
-			&::before {
-				z-index: auto !important;
+		&::before {
+			z-index: auto !important;
+		}
+
+		&:has(.main-connectBar-connectBar)::before {
+			height: calc(100% - 40px);
+			top: 40px;
+		}
+
+		// Row that holds the left / center / right sections
+		.main-nowPlayingBar-nowPlayingBar,
+		> div:has([data-testid="player-controls"]) {
+			margin-bottom: 12px;
+		}
+
+		// Player Controls
+		// 1.3.x gives this element inline-size containment, which makes it the containing block
+		// for position: fixed children and traps the progress bar inside the center column.
+		[data-testid="player-controls"] {
+			container-type: normal;
+			contain: none;
+		}
+
+		.player-controls__buttons--new-icons,
+		[data-testid="general-controls"] {
+			margin-bottom: 0px !important;
+		}
+
+		// Playback Area
+		.playback-bar,
+		[data-testid="player-controls"] > div:has(> [data-testid="playback-position"]) {
+			position: fixed;
+			display: grid;
+			grid-template-columns: auto auto;
+			grid-template-areas:
+				"time-left time-right"
+				"bar bar";
+			bottom: 0;
+			left: 0;
+			right: 0;
+			width: auto;
+			max-width: none;
+			gap: 0;
+
+			.saber-hilt {
+				height: 0;
 			}
 
-			&:has(.main-connectBar-connectBar)::before {
-				height: calc(100% - 40px);
-				top: 40px;
+			// Timers
+			> div:not(.playback-progressbar-container):not(:has([data-testid="playback-progressbar"])),
+			> [data-testid="playback-position"],
+			> [data-testid="playback-duration"] {
+				text-align: center;
+				width: auto;
+				min-width: 0;
 			}
 
-			.main-nowPlayingBar-nowPlayingBar {
-				margin-bottom: 12px;
+			> div:not(.playback-progressbar-container):not(:has([data-testid="playback-progressbar"])):first-of-type,
+			> [data-testid="playback-position"] {
+				grid-area: time-left;
+			}
 
-				// Center
-				.main-nowPlayingBar-center {
+			> div:not(.playback-progressbar-container):not(:has([data-testid="playback-progressbar"])):last-of-type,
+			> [data-testid="playback-duration"] {
+				grid-area: time-right;
+			}
 
-					// Player Controls
-					.player-controls__buttons--new-icons {
-						margin-bottom: 0px !important;
-					}
+			// 1.3.x absolutely positions the time text inside its box; put it back in flow so it centers
+			:is([data-testid="playback-position"], [data-testid="playback-duration"]) > span {
+				position: static !important;
+				inset: auto !important;
+				contain: none !important;
+			}
 
-					// Playback Area
-					.playback-bar {
-						position: fixed;
-						display: grid;
-						grid-template-columns: auto auto;
-						grid-template-areas:
-							"time-left time-right"
-							"bar bar";
-						bottom: 0;
-						right: 0;
-						gap: 0;
+			// Progress Bar
+			.playback-progressbar-container,
+			> div:has(> [data-testid="playback-progressbar"]) {
+				display: contents;
+			}
 
-						.saber-hilt {
-							height: 0;
-						}
+			.playback-progressbar,
+			[data-testid="playback-progressbar"] {
+				grid-column: 1/3;
+				grid-area: bar;
+				height: 11px;
+				width: auto;
+				min-width: 0;
+				max-width: none;
 
-						// Timers
-						&>div:not(.playback-progressbar-container) {
-							text-align: center;
-
-							&:first-of-type {
-								grid-area: time-left;
-							}
-
-							&:last-of-type {
-								grid-area: time-right;
-							}
-						}
-
-						// Progess Bar
-						.playback-progressbar-container {
-							display: contents;
-						}
-
-						.playback-progressbar {
-							grid-column: 1/3;
-							grid-area: bar;
-							height: 11px;
-
-							.x-progressBar-progressBarBg {
-								--bg-color: rgba(var(--spice-rgb-progress-bg), 0.5);
-								--fg-color: var(--spice-progress-fg);
-								--progress-bar-height: 12px;
-								--progress-bar-radius: 0;
-
-
-								.x-progressBar-fillColor {
-									width: 107%;
-									background-color: transparent;
-									background-image: linear-gradient(90deg, var(--spice-progress-fg) 93%, transparent 100%);
-								}
-
-								.x-progressBar-progressFillColor,
-								.progress-bar__slider {
-									display: none;
-								}
-							}
-						}
-					}
+				.progress-bar,
+				[data-testid="progress-bar"],
+				.x-progressBar-progressBarBg {
+					--bg-color: rgba(var(--spice-rgb-progress-bg), 0.5);
+					--fg-color: var(--spice-progress-fg);
+					--progress-bar-height: 12px;
+					--progress-bar-radius: 0;
 				}
 
-				// Right
-				.main-nowPlayingBar-right {
-
-					// Volume Bar
-					.main-nowPlayingBar-volumeBar .progress-bar {
-						--bg-color: rgba(var(--spice-rgb-progress-bg), 0.5);
-					}
-
-					// Miscolored right side button svgs
-					.main-nowPlayingBar-extraControls {
-						button:not(.main-genericButton-buttonActive) {
-							color: rgba(var(--spice-rgb-selected-row), 0.7);
-
-							&:hover {
-								color: var(--spice-text) !important;
-							}
-						}
-
-						.main-devicePicker-indicator {
-							display: none;
-						}
-					}
+				.x-progressBar-fillColor,
+				.x-progressBar-foreground {
+					width: 107%;
+					background-color: transparent;
+					background-image: linear-gradient(90deg, var(--spice-progress-fg) 93%, transparent 100%);
 				}
 
+				.x-progressBar-progressFillColor,
+				.progress-bar__slider,
+				[data-testid="progress-bar-handle"] {
+					display: none;
+				}
+			}
+		}
+
+		// Right
+		// Volume Bar
+		.main-nowPlayingBar-volumeBar .progress-bar,
+		[data-testid="volume-bar"] [data-testid="progress-bar"] {
+			--bg-color: rgba(var(--spice-rgb-progress-bg), 0.5);
+		}
+
+		// Miscolored right side button svgs
+		.main-nowPlayingBar-extraControls {
+			button:not(.main-genericButton-buttonActive) {
+				color: rgba(var(--spice-rgb-selected-row), 0.7);
+
+				&:hover {
+					color: var(--spice-text) !important;
+				}
 			}
 
+			.main-devicePicker-indicator {
+				display: none;
+			}
 		}
 	}
 }
