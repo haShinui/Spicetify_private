@@ -72,6 +72,24 @@
 	pointer-events: none;
 }
 
+// Hover strip along the top edge that brings the top bar back (created by theme.script.js and only
+// shown while collapsed). no-drag: Spotify's titlebar drag region would otherwise swallow the mouse.
+.comfy-topbar-trigger {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: var(--comfy-topbar-trigger-height, 20px);
+	z-index: 101;
+	-webkit-app-region: no-drag;
+	app-region: no-drag;
+	background: transparent;
+
+	&[hidden] {
+		display: none;
+	}
+}
+
 // The brightness patch under the window controls must go away while the controls are shrunk,
 // unless Spotify refused to resize them (then they stay visible and still need the patch)
 :root:has(#main.Autohide-Topbar-Snippet.Comfy-Topbar-Collapsed:not(.Comfy-Static-Window-Controls)) body::after {
