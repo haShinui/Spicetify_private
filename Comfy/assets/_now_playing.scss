@@ -34,6 +34,26 @@
 // (.playback-bar, .main-nowPlayingBar-center, .playback-progressbar, ...) for 1.3.6+, so every
 // selector below pairs the legacy class with the data-testid Spotify ships in both old and new builds.
 :root #main.Custom-Playbar-Snippet:not(.Playbar-Above-Right-Panel-Snippet) .Root__top-container {
+	// The progress bar is position: fixed so it can span the whole window. Containment, transforms
+	// and filters turn an element into the containing block for fixed children, so none of the
+	// elements between the window and the bar may have them. 1.3.x sets inline-size containment on
+	// [data-testid="player-controls"] (traps the bar in the center column) and boxes the playbar in
+	// a padded wrapper (gaps at the sides and bottom).
+	.Root__now-playing-bar,
+	:has(> :is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"])),
+	:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]),
+	:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]) :has([data-testid="player-controls"]),
+	:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]) [data-testid="player-controls"] {
+		container-type: normal !important;
+		contain: none !important;
+		transform: none !important;
+		translate: none !important;
+		filter: none !important;
+		backdrop-filter: none !important;
+		perspective: none !important;
+		will-change: auto !important;
+	}
+
 	:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]) {
 		position: relative;
 		border-top: none;
@@ -49,19 +69,13 @@
 			top: 40px;
 		}
 
-		// Row that holds the left / center / right sections
+		// Row that holds the left / center / right sections.
+		// The space for the timers + progress bar is reserved by the container's padding-bottom below.
 		.main-nowPlayingBar-nowPlayingBar,
 		> div:has([data-testid="player-controls"]) {
-			margin-bottom: 12px;
+			margin-bottom: 0;
 		}
 
-		// Player Controls
-		// 1.3.x gives this element inline-size containment, which makes it the containing block
-		// for position: fixed children and traps the progress bar inside the center column.
-		[data-testid="player-controls"] {
-			container-type: normal;
-			contain: none;
-		}
 
 		.player-controls__buttons--new-icons,
 		[data-testid="general-controls"] {
@@ -88,23 +102,29 @@
 				height: 0;
 			}
 
-			// Timers
+			// Timers: a row sitting directly on top of the progress bar, at the left and right edges
 			> div:not(.playback-progressbar-container):not(:has([data-testid="playback-progressbar"])),
 			> [data-testid="playback-position"],
 			> [data-testid="playback-duration"] {
-				text-align: center;
 				width: auto;
 				min-width: 0;
+				height: var(--comfy-playbar-time-height, 16px);
+				line-height: var(--comfy-playbar-time-height, 16px);
+				padding: 0 16px;
 			}
 
 			> div:not(.playback-progressbar-container):not(:has([data-testid="playback-progressbar"])):first-of-type,
 			> [data-testid="playback-position"] {
 				grid-area: time-left;
+				justify-self: start;
+				text-align: left;
 			}
 
 			> div:not(.playback-progressbar-container):not(:has([data-testid="playback-progressbar"])):last-of-type,
 			> [data-testid="playback-duration"] {
 				grid-area: time-right;
+				justify-self: end;
+				text-align: right;
 			}
 
 			// 1.3.x absolutely positions the time text inside its box; put it back in flow so it centers
@@ -124,7 +144,7 @@
 			[data-testid="playback-progressbar"] {
 				grid-column: 1/3;
 				grid-area: bar;
-				height: 11px;
+				height: var(--comfy-playbar-bar-height, 12px);
 				width: auto;
 				min-width: 0;
 				max-width: none;
@@ -173,6 +193,34 @@
 			.main-devicePicker-indicator {
 				display: none;
 			}
+		}
+	}
+}
+
+// Custom Playbar Layout: spacing
+// The progress bar is pinned to the bottom edge of the window, with the timers right above it.
+// Reserve exactly that much room under the song info / controls and drop Spotify's own vertical
+// padding around the playbar, so the space above the cover matches the space below it.
+// (The Nord snippets lay the playbar out themselves.)
+:root #main.Custom-Playbar-Snippet:not(.Playbar-Above-Right-Panel-Snippet):not(.Comfy-nord-Snippet):not(.Comfy-nord-flat-Snippet) .Root__top-container {
+	.Root__now-playing-bar,
+	:has(> :is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"])) {
+		padding-top: 0 !important;
+		padding-bottom: 0 !important;
+	}
+
+	:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]) {
+		--comfy-playbar-time-height: 16px;
+		--comfy-playbar-bar-height: 12px;
+		height: auto !important;
+		min-height: 0 !important;
+		padding-top: 4px !important;
+		padding-bottom: calc(var(--comfy-playbar-time-height) + var(--comfy-playbar-bar-height) + 4px) !important;
+
+		.main-nowPlayingBar-nowPlayingBar,
+		> div:has([data-testid="player-controls"]) {
+			padding-top: 0 !important;
+			padding-bottom: 0 !important;
 		}
 	}
 }
