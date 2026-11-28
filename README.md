@@ -29,6 +29,35 @@
   </tr>
 </table>
 
+### 🏠 Installing this fork locally (Spotify 1.3.x)
+
+---
+
+The upstream install methods below download Comfy from `comfy-themes.github.io`, so they never use the changes in this fork.
+To use this fork, clone it and run the local installer from the repository root:
+
+Windows -> **PowerShell**:
+
+```powershell
+git clone https://github.com/haShinui/Spicetify_private
+cd Spicetify_private
+powershell -ExecutionPolicy Bypass -File .\install-local.ps1
+```
+
+macOS and Linux -> **Bash**:
+
+```bash
+git clone https://github.com/haShinui/Spicetify_private
+cd Spicetify_private
+sh install-local.sh
+```
+
+The installer copies `Comfy/app.css` → `user.css`, `Comfy/theme.script.js` → `theme.js` and `Comfy/color.ini` into your Spicetify `Themes/Comfy` folder, then runs `spicetify apply`.
+Pass a scheme name to switch color schemes, e.g. `.\install-local.ps1 -Scheme Nord` or `sh install-local.sh Nord`.
+After pulling new changes, run the installer again.
+
+If Comfy was installed through the Spicetify Marketplace, remove it there first, otherwise the Marketplace keeps loading the upstream copy.
+
 ### 📥 Automatic Installation
 
 ---
