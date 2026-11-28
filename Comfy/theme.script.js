@@ -139,17 +139,48 @@ todo:
 		let hideTimer = null;
 		let trigger = null;
 
-		const titlebarHeight = () => getConfig("App-Titlebar-Height") || (Spicetify.Platform?.version >= "1.2.46.462" ? "64" : "40");
+		const titlebarHeight = () => Number(getConfig("App-Titlebar-Height") || (Spicetify.Platform?.version >= "1.2.46.462" ? 64 : 40)) || 1;
+		// Space above and below the top bar's contents while it is shown (Interface -> Auto-hide Top Bar Gap)
+		const gap = () => {
+			const value = getConfig("Autohide-Topbar-Gap");
+			return value === null || value === "" ? 8 : Math.max(0, Number(value) || 0);
+		};
+		// Height of the shown top bar in window px; the window controls are sized to match it
+		const shownHeight = () => titlebarHeight() + 2 * gap();
+
+		function applyGapVariable() {
+			document.documentElement.style.setProperty("--comfy-topbar-autohide-gap", `${gap()}px`);
+		}
+
+		// Spotify sizes its native window controls with Platform.*.setTitlebarHeight (what the client
+		// itself calls) or the "update_titlebar" container message (what Spicetify uses, plain number).
+		// Try both; only give up when neither is available.
+		function findTitlebarApi() {
+			for (const key of Object.keys(Spicetify.Platform ?? {})) {
+				try {
+					const api = Spicetify.Platform[key];
+					if (api && typeof api.setTitlebarHeight === "function") return api;
+				} catch {}
+			}
+			return null;
+		}
 
 		function resizeWindowControls(height) {
 			if (!controlsResizable) return;
 			waitForDeps(["Spicetify.CosmosAsync"], async () => {
-				try {
-					await Spicetify.CosmosAsync.post("sp://messages/v1/container/control", { type: "update_titlebar", height: `${height}px` });
-				} catch (error) {
+				const results = await Promise.allSettled([
+					(async () => {
+						const api = findTitlebarApi();
+						if (!api) throw new Error("setTitlebarHeight not found on Spicetify.Platform");
+						return api.setTitlebarHeight(height);
+					})(),
+					Spicetify.CosmosAsync.post("sp://messages/v1/container/control", { type: "update_titlebar", height: String(height) })
+				]);
+				console.debug("[Comfy-Debug]: Window controls height", height, results);
+				if (results.every(result => result.status === "rejected")) {
 					controlsResizable = false;
 					document.getElementById("main")?.classList.add("Comfy-Static-Window-Controls");
-					console.warn("[Comfy-Warning]: Window controls can't be resized, they will stay visible:", error);
+					console.warn("[Comfy-Warning]: Window controls can't be resized, they will stay visible:", results);
 				}
 			});
 		}
@@ -171,7 +202,7 @@ todo:
 			document.getElementById("main")?.classList.toggle("Comfy-Topbar-Collapsed", value);
 			if (trigger) trigger.hidden = !value;
 			if (!value) updateBackground();
-			resizeWindowControls(value ? 1 : titlebarHeight());
+			resizeWindowControls(value ? 1 : shownHeight());
 		}
 
 		// Keep the top bar open while it is being used: typing in the search bar, menus or dialogs open
@@ -217,12 +248,21 @@ todo:
 		}
 
 		return {
+			get enabled() {
+				return enabled;
+			},
 			get collapsed() {
 				return enabled && collapsed;
+			},
+			// Re-apply sizes after the titlebar height or the gap setting changed
+			refresh() {
+				applyGapVariable();
+				if (enabled) resizeWindowControls(collapsed ? 1 : shownHeight());
 			},
 			enable() {
 				if (enabled) return;
 				enabled = true;
+				applyGapVariable();
 				// Invisible strip along the top edge. Spotify makes the top of the window a drag region,
 				// and drag regions swallow mouse events, so the strip opts out of dragging to receive them.
 				trigger = document.createElement("div");
@@ -1098,13 +1138,14 @@ todo:
 					min: "0",
 					condition: Spicetify.Platform.version >= "1.2.32.997",
 					callback: (value, name, defaultVal) => {
+						document.documentElement.style.setProperty("--comfy-topbar-height", value ? value + "px" : "");
+						// Auto-hide Top Bar sizes the window controls itself (collapsed / shown + gap)
+						if (topbarAutohide.enabled) return topbarAutohide.refresh();
 						waitForDeps(["Spicetify.CosmosAsync"], async () => {
 							await Spicetify.CosmosAsync.post("sp://messages/v1/container/control", {
 								type: "update_titlebar",
-								height: `${topbarAutohide.collapsed ? "1" : (value === "0" ? "1" : value) || defaultVal}px`
+								height: `${(value === "0" ? "1" : value) || defaultVal}px`
 							});
-
-							document.documentElement.style.setProperty("--comfy-topbar-height", value ? value + "px" : "");
 						});
 					},
 					callbackOverride: true
@@ -1117,6 +1158,17 @@ todo:
 					defaultVal: true,
 					condition: Spicetify.Platform.version >= "1.2.46.462",
 					callback: value => (value && Spicetify.Platform.version >= "1.2.46.462" ? topbarAutohide.enable() : topbarAutohide.disable())
+				},
+				{
+					type: Input,
+					inputType: "number",
+					name: "Autohide-Topbar-Gap",
+					title: "Auto-hide Top Bar Gap",
+					desc: "Space above and below the top bar's contents while it is shown, in px",
+					defaultVal: "8",
+					min: "0",
+					condition: Spicetify.Platform.version >= "1.2.46.462",
+					callback: () => topbarAutohide.refresh()
 				},
 				{
 					type: Input,

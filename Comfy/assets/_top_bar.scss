@@ -56,9 +56,12 @@
 		left: 0;
 		right: 0;
 		z-index: 100;
+		// Titlebar height plus a gap above and below the contents; the window controls are resized to
+		// the same height by theme.script.js so they stay centred with the top bar
 		box-sizing: border-box;
-		height: calc(var(--comfy-topbar-height, 64px) / var(--zoom, 1)); // same height as the window controls
-		padding-block: 0 !important;
+		height: calc((var(--comfy-topbar-height, 64px) + 2 * var(--comfy-topbar-autohide-gap, 8px)) / var(--zoom, 1));
+		padding-block: calc(var(--comfy-topbar-autohide-gap, 8px) / var(--zoom, 1)) !important;
+		border-radius: 0 0 var(--border-radius, 8px) var(--border-radius, 8px);
 		background-color: var(--comfy-topbar-bg, var(--spice-sidebar));
 		transition:
 			transform 0.2s ease,
@@ -88,6 +91,14 @@
 	&[hidden] {
 		display: none;
 	}
+}
+
+// The brightness patch under the window controls (see app.scss) has to match their new height while
+// the top bar is shown. It stays rectangular on purpose: it cancels Spotify's darkening wherever the
+// controls are, so the top bar's rounded corner still shows correctly underneath them.
+:root.spotify__container--is-desktop.spotify__os--is-windows:not(.fullscreen):has(#main.Autohide-Topbar-Snippet:not(.Comfy-Static-Window-Controls)) body::after {
+	top: 0;
+	height: calc((var(--comfy-topbar-height, 64px) + 2 * var(--comfy-topbar-autohide-gap, 8px)) / var(--zoom, 1)) !important;
 }
 
 // The brightness patch under the window controls must go away while the controls are shrunk,
