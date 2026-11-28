@@ -42,3 +42,38 @@
 		width: 12px;
 	}
 }
+
+// Auto-hide Top Bar (Comfy Settings -> Interface -> Auto-hide Top Bar)
+// The top bar (search, navigation, "..." menu) becomes an overlay that slides in when the pointer
+// reaches the top edge of the window. theme.script.js toggles .Comfy-Topbar-Collapsed on #main and
+// shrinks the native window controls while collapsed.
+:root #main.Autohide-Topbar-Snippet .Root__top-container:has(.Root__globalNav) {
+	grid-template-rows: 0 0 minmax(0, 1fr) auto !important;
+
+	.Root__globalNav {
+		position: fixed !important;
+		top: 0;
+		left: 0;
+		right: 0;
+		z-index: 100;
+		box-sizing: border-box;
+		height: calc(var(--comfy-topbar-height, 64px) / var(--zoom, 1)); // same height as the window controls
+		padding-block: 0 !important;
+		background-color: var(--comfy-topbar-bg, var(--spice-sidebar));
+		transition:
+			transform 0.2s ease,
+			opacity 0.2s ease;
+	}
+}
+
+:root #main.Autohide-Topbar-Snippet.Comfy-Topbar-Collapsed .Root__globalNav {
+	transform: translateY(-100%);
+	opacity: 0;
+	pointer-events: none;
+}
+
+// The brightness patch under the window controls must go away while the controls are shrunk,
+// unless Spotify refused to resize them (then they stay visible and still need the patch)
+:root:has(#main.Autohide-Topbar-Snippet.Comfy-Topbar-Collapsed:not(.Comfy-Static-Window-Controls)) body::after {
+	display: none !important;
+}

@@ -124,6 +124,104 @@ todo:
 		}
 	});
 
+	// Auto-hide Top Bar
+	// Collapses the top bar and the native window controls, and slides them back in when the pointer
+	// reaches the top edge of the window. CSS lives in assets/_top_bar.scss.
+	const topbarAutohide = (() => {
+		const revealZone = 8; // px from the top edge of the window that reveal the top bar
+		const hideDelay = 350; // ms the pointer has to stay below the top bar before it collapses
+		let enabled = false;
+		let collapsed = false;
+		let controlsResizable = true;
+		let hideTimer = null;
+
+		const titlebarHeight = () => getConfig("App-Titlebar-Height") || (Spicetify.Platform?.version >= "1.2.46.462" ? "64" : "40");
+
+		function resizeWindowControls(height) {
+			if (!controlsResizable) return;
+			waitForDeps(["Spicetify.CosmosAsync"], async () => {
+				try {
+					await Spicetify.CosmosAsync.post("sp://messages/v1/container/control", { type: "update_titlebar", height: `${height}px` });
+				} catch (error) {
+					controlsResizable = false;
+					document.getElementById("main")?.classList.add("Comfy-Static-Window-Controls");
+					console.warn("[Comfy-Warning]: Window controls can't be resized, they will stay visible:", error);
+				}
+			});
+		}
+
+		// The top bar overlays the page while auto-hide is on, so give it the window background colour
+		function updateBackground() {
+			for (const element of [document.querySelector(".Root__top-container"), document.body, document.documentElement]) {
+				const color = element && getComputedStyle(element).backgroundColor;
+				if (color && color !== "transparent" && color !== "rgba(0, 0, 0, 0)") {
+					document.documentElement.style.setProperty("--comfy-topbar-bg", color);
+					return;
+				}
+			}
+		}
+
+		function setCollapsed(value) {
+			if (collapsed === value) return;
+			collapsed = value;
+			document.getElementById("main")?.classList.toggle("Comfy-Topbar-Collapsed", value);
+			if (!value) updateBackground();
+			resizeWindowControls(value ? 1 : titlebarHeight());
+		}
+
+		// Keep the top bar open while it is being used: typing in the search bar, menus or dialogs open
+		function isInUse() {
+			const nav = document.querySelector(".Root__globalNav");
+			const active = document.activeElement;
+			if (nav && active && nav.contains(active) && active.matches("input, textarea, [contenteditable='true']")) return true;
+			return Boolean(document.querySelector("#context-menu, .main-contextMenu-menu, .GenericModal__overlay"));
+		}
+
+		function cancelHide() {
+			clearTimeout(hideTimer);
+			hideTimer = null;
+		}
+
+		function onPointerMove(event) {
+			if (event.clientY <= revealZone) {
+				cancelHide();
+				setCollapsed(false);
+				return;
+			}
+			if (collapsed) return;
+
+			const nav = document.querySelector(".Root__globalNav");
+			const navBottom = nav ? nav.getBoundingClientRect().bottom : Number(titlebarHeight());
+			if (event.clientY <= navBottom + 16 || isInUse()) {
+				cancelHide();
+				return;
+			}
+			hideTimer ??= setTimeout(() => {
+				hideTimer = null;
+				if (enabled && !isInUse()) setCollapsed(true);
+			}, hideDelay);
+		}
+
+		return {
+			get collapsed() {
+				return enabled && collapsed;
+			},
+			enable() {
+				if (enabled) return;
+				enabled = true;
+				document.addEventListener("pointermove", onPointerMove, true);
+				setCollapsed(true);
+			},
+			disable() {
+				if (!enabled) return;
+				enabled = false;
+				cancelHide();
+				document.removeEventListener("pointermove", onPointerMove, true);
+				setCollapsed(false);
+			}
+		};
+	})();
+
 	// Banner Image(s)
 	let channels = {
 		Lyrics: { regex: /^\/lyrics$/, enabled: getConfig("Lyrics") ?? false },
@@ -977,13 +1075,22 @@ todo:
 						waitForDeps(["Spicetify.CosmosAsync"], async () => {
 							await Spicetify.CosmosAsync.post("sp://messages/v1/container/control", {
 								type: "update_titlebar",
-								height: `${(value === "0" ? "1" : value) || defaultVal}px`
+								height: `${topbarAutohide.collapsed ? "1" : (value === "0" ? "1" : value) || defaultVal}px`
 							});
 
 							document.documentElement.style.setProperty("--comfy-topbar-height", value ? value + "px" : "");
 						});
 					},
 					callbackOverride: true
+				},
+				{
+					type: Toggle,
+					name: "Autohide-Topbar-Snippet",
+					title: "Auto-hide Top Bar",
+					desc: "Hides the top bar and window controls; move the mouse to the top edge of the window to show them",
+					defaultVal: true,
+					condition: Spicetify.Platform.version >= "1.2.46.462",
+					callback: value => (value && Spicetify.Platform.version >= "1.2.46.462" ? topbarAutohide.enable() : topbarAutohide.disable())
 				},
 				{
 					type: Input,
@@ -1275,7 +1382,7 @@ todo:
 					name: "Playbar-Gap-Bottom",
 					title: "Playbar Bottom Gap",
 					desc: "Space between the cover art and the timers, in px. Can be negative (Custom Playbar Layout)",
-					defaultVal: "0",
+					defaultVal: "-5",
 					callback: value => document.documentElement.style.setProperty("--comfy-playbar-gap-bottom", value !== "" ? value + "px" : "")
 				},
 				{
