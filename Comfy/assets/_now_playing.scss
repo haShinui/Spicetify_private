@@ -219,9 +219,8 @@
 //
 // Adjustable live in Comfy Settings -> Playbar, or by setting these on :root (values in px):
 //   --comfy-playbar-gap-top      space above the cover art                     (default 10px)
-//   --comfy-playbar-gap-bottom   space between the cover art and the timers    (default -5px)
-//                                Spotify's row is already taller than the cover, so a negative
-//                                value is needed to match the top gap
+//   --comfy-playbar-gap-bottom   space between the cover art and the timers    (default 5px)
+//                                negative values are allowed
 //   --comfy-playbar-bar-height   progress bar height                           (default 16px)
 //   --comfy-playbar-time-height  height of the timer row                       (default 16px)
 :root #main.Custom-Playbar-Snippet:not(.Playbar-Above-Right-Panel-Snippet):not(.Comfy-nord-Snippet):not(.Comfy-nord-flat-Snippet) .Root__top-container {
@@ -239,7 +238,7 @@
 		height: auto !important;
 		min-height: 0 !important;
 		padding-top: var(--comfy-playbar-gap-top, 10px) !important;
-		padding-bottom: calc(var(--comfy-playbar-gap-bottom, -5px) + var(--comfy-playbar-time-height, 16px) + var(--comfy-playbar-bar-height, 16px)) !important;
+		padding-bottom: calc(var(--comfy-playbar-gap-bottom, 5px) + var(--comfy-playbar-time-height, 16px) + var(--comfy-playbar-bar-height, 16px)) !important;
 
 		// Let the row shrink to its content
 		.main-nowPlayingBar-nowPlayingBar,

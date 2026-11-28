@@ -44,9 +44,11 @@
 }
 
 // Auto-hide Top Bar (Comfy Settings -> Interface -> Auto-hide Top Bar)
-// The top bar (search, navigation, "..." menu) becomes an overlay that slides in when the pointer
+// The top bar (search, navigation, "..." menu) becomes an overlay that appears when the pointer
 // reaches the top edge of the window. theme.script.js toggles .Comfy-Topbar-Collapsed on #main and
-// shrinks the native window controls while collapsed.
+// resizes the native window controls with it (1px while collapsed).
+//   --comfy-topbar-autohide-gap-top / -bottom   space above / below the top bar's contents
+//   --comfy-window-controls-height              height the window controls were given (set by JS)
 :root #main.Autohide-Topbar-Snippet .Root__top-container:has(.Root__globalNav) {
 	grid-template-rows: 0 0 minmax(0, 1fr) auto !important;
 
@@ -56,16 +58,15 @@
 		left: 0;
 		right: 0;
 		z-index: 100;
-		// Titlebar height plus a gap above and below the contents; the window controls are resized to
-		// the same height by theme.script.js so they stay centred with the top bar
 		box-sizing: border-box;
-		height: calc((var(--comfy-topbar-height, 64px) + 2 * var(--comfy-topbar-autohide-gap, 8px)) / var(--zoom, 1));
-		padding-block: calc(var(--comfy-topbar-autohide-gap, 8px) / var(--zoom, 1)) !important;
+		height: auto !important;
+		min-height: calc((48px + var(--comfy-topbar-autohide-gap-top, 8px) + var(--comfy-topbar-autohide-gap-bottom, 8px)) / var(--zoom, 1));
+		padding-top: calc(var(--comfy-topbar-autohide-gap-top, 8px) / var(--zoom, 1)) !important;
+		padding-bottom: calc(var(--comfy-topbar-autohide-gap-bottom, 8px) / var(--zoom, 1)) !important;
 		border-radius: 0 0 var(--border-radius, 8px) var(--border-radius, 8px);
 		background-color: var(--comfy-topbar-bg, var(--spice-sidebar));
-		transition:
-			transform 0.2s ease,
-			opacity 0.2s ease;
+		// No slide: Spotify's window controls can't animate, so the top bar appears together with them
+		transition: none;
 	}
 }
 
@@ -93,16 +94,22 @@
 	}
 }
 
-// The brightness patch under the window controls (see app.scss) has to match their new height while
-// the top bar is shown. It stays rectangular on purpose: it cancels Spotify's darkening wherever the
-// controls are, so the top bar's rounded corner still shows correctly underneath them.
-:root.spotify__container--is-desktop.spotify__os--is-windows:not(.fullscreen):has(#main.Autohide-Topbar-Snippet:not(.Comfy-Static-Window-Controls)) body::after {
-	top: 0;
-	height: calc((var(--comfy-topbar-height, 64px) + 2 * var(--comfy-topbar-autohide-gap, 8px)) / var(--zoom, 1)) !important;
+// Window controls background. Spotify darkens the area behind its native controls; Comfy cancels that
+// with a brightness patch (app.scss, body::after). While auto-hide manages the controls, the patch is
+// drawn by the top bar itself instead, so it appears and disappears in the same frame as the top bar
+// (a separate patch showed up as a white box before the controls were drawn). It stays rectangular on
+// purpose so the top bar's rounded corner still shows correctly underneath the controls.
+:root:has(#main.Autohide-Topbar-Snippet:not(.Comfy-Static-Window-Controls)) body::after {
+	display: none !important;
 }
 
-// The brightness patch under the window controls must go away while the controls are shrunk,
-// unless Spotify refused to resize them (then they stay visible and still need the patch)
-:root:has(#main.Autohide-Topbar-Snippet.Comfy-Topbar-Collapsed:not(.Comfy-Static-Window-Controls)) body::after {
-	display: none !important;
+:root.spotify__container--is-desktop.spotify__os--is-windows:not(.fullscreen) #main.Autohide-Topbar-Snippet:not(.Comfy-Static-Window-Controls) .Root__globalNav::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: calc(135px / var(--zoom, 1));
+	height: calc(var(--comfy-window-controls-height, var(--comfy-topbar-height, 64px)) / var(--zoom, 1));
+	backdrop-filter: brightness(2.12);
+	pointer-events: none;
 }
