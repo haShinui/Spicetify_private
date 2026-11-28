@@ -124,6 +124,219 @@ todo:
 		}
 	});
 
+	// Window Controls
+	// One place that decides whether Spotify's native window controls are shown and how tall they are.
+	// Features (auto-hide top bar, immersive view, custom window controls) request a state; hidden wins.
+	// Spotify resets the controls while it loads, so the state is re-applied for a while after changes.
+	// Uses the same internals as OhItsTom's noControls / immersiveView extensions.
+	const windowControls = (() => {
+		const requests = new Map(); // feature -> { visible, height }
+		let enforceTimer = null;
+		let enforceUntil = 0;
+		let lastLogged = "";
+		let startupWindow = true;
+		setTimeout(() => (startupWindow = false), 10000);
+
+		const platform = () => Spicetify.Platform ?? {};
+		const defaultHeight = () => Number(getConfig("App-Titlebar-Height") || (platform().version >= "1.2.46.462" ? 64 : 40)) || 1;
+
+		function methodNames(object) {
+			const names = new Set();
+			for (let proto = object; proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
+				for (const name of Object.getOwnPropertyNames(proto)) {
+					try {
+						if (name !== "constructor" && typeof object[name] === "function") names.add(name);
+					} catch {}
+				}
+			}
+			return [...names];
+		}
+
+		function sources() {
+			const list = [];
+			const add = (label, object) => object && !list.some(source => source.object === object) && list.push({ label, object });
+			add("ControlMessageAPI._updateUiClient", platform().ControlMessageAPI?._updateUiClient);
+			add("UpdateAPI._updateUiClient", platform().UpdateAPI?._updateUiClient);
+			add("ControlMessageAPI", platform().ControlMessageAPI);
+			add("UpdateAPI", platform().UpdateAPI);
+			for (const key of Object.keys(platform())) {
+				try {
+					const api = platform()[key];
+					if (api && typeof api.setTitlebarHeight === "function") add(key, api);
+				} catch {}
+			}
+			return list;
+		}
+
+		function findMethod(pattern) {
+			for (const { object } of sources()) {
+				const name = methodNames(object).find(name => pattern.test(name));
+				if (name) return (...args) => object[name](...args);
+			}
+			return null;
+		}
+
+		function desiredState() {
+			let visible = true;
+			let height = defaultHeight();
+			for (const state of requests.values()) {
+				if (!state.visible) visible = false;
+				else if (state.height) height = state.height;
+			}
+			return { visible, height: visible ? height : 1 };
+		}
+
+		async function applyNow() {
+			const { visible, height } = desiredState();
+			const client = platform().ControlMessageAPI?._updateUiClient ?? platform().UpdateAPI?._updateUiClient;
+			const titlebarApi = sources().find(source => typeof source.object.setTitlebarHeight === "function")?.object;
+			const attempts = [];
+			const attempt = fn => attempts.push(Promise.resolve().then(fn));
+			if (client?.setButtonsVisibility) attempt(() => client.setButtonsVisibility({ showButtons: visible }));
+			if (client?.updateTitlebarHeight) attempt(() => client.updateTitlebarHeight({ height }));
+			if (titlebarApi) attempt(() => titlebarApi.setTitlebarHeight(height));
+			if (Spicetify.CosmosAsync) {
+				attempt(() => Spicetify.CosmosAsync.post("sp://messages/v1/container/control", { type: "update_titlebar", height: String(height) }));
+			}
+			const results = await Promise.allSettled(attempts);
+			const key = `${visible}:${height}`;
+			if (key !== lastLogged) {
+				lastLogged = key;
+				console.debug("[Comfy-Debug]: Window controls", { visible, height }, results);
+			}
+			const failed = results.length === 0 || results.every(result => result.status === "rejected");
+			document.getElementById("main")?.classList.toggle("Comfy-Static-Window-Controls", failed);
+		}
+
+		function enforce(duration) {
+			enforceUntil = Math.max(enforceUntil, Date.now() + duration);
+			enforceTimer ??= setInterval(() => {
+				if (Date.now() > enforceUntil) {
+					clearInterval(enforceTimer);
+					enforceTimer = null;
+					return;
+				}
+				applyNow();
+			}, 100);
+		}
+
+		// Spotify puts its controls back after fullscreen / maximize changes
+		document.addEventListener("fullscreenchange", () => requests.size && enforce(2000));
+		window.addEventListener("resize", () => requests.size && enforce(1000));
+
+		return {
+			async request(feature, state) {
+				if (state) requests.set(feature, state);
+				else requests.delete(feature);
+				await waitForDeps(["Spicetify.Platform"]);
+				await applyNow();
+				enforce(startupWindow ? 10000 : 1000);
+			},
+			// Minimize / maximize / close, if this Spotify build exposes them to the page
+			actions: () => ({
+				minimize: findMethod(/^minimi[sz]e(Window)?$/i),
+				maximize: findMethod(/^(toggleMaximi[sz]e|maximi[sz]e)(Window)?$/i),
+				restore: findMethod(/^(restore|unmaximi[sz]e)(Window)?$/i),
+				close: findMethod(/^(closeWindow|quit|quitApp|exit|exitApp)$/i)
+			}),
+			describe: () => {
+				const table = {};
+				for (const { label, object } of sources()) table[label] = methodNames(object).sort().join(", ");
+				console.table(table);
+				return table;
+			}
+		};
+	})();
+	window.Comfy.WindowAPI = () => windowControls.describe();
+
+	// Custom Window Controls
+	// Minimize / maximize / close buttons drawn inside the top bar, so they sit centred with the rest of
+	// it and appear with it. Only possible when Spotify exposes those actions; otherwise Spotify's own
+	// controls stay.
+	const customWindowControls = (() => {
+		let element = null;
+		let remountTimer = null;
+		const isMaximized = () => window.outerWidth >= screen.availWidth - 2 && window.outerHeight >= screen.availHeight - 2;
+
+		function button(name, label, path, action) {
+			const node = document.createElement("button");
+			node.className = `comfy-window-control comfy-window-control-${name}`;
+			node.setAttribute("aria-label", label);
+			node.title = label;
+			node.innerHTML = `<svg viewBox="0 0 10 10" aria-hidden="true">${path}</svg>`;
+			node.addEventListener("click", event => {
+				event.stopPropagation();
+				action();
+			});
+			return node;
+		}
+
+		const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+
+		// Match the height and the centre line of the top bar's other buttons
+		function align() {
+			const nav = document.querySelector(".Root__globalNav");
+			if (!element || !nav) return;
+			const navRect = nav.getBoundingClientRect();
+			const others = [...nav.querySelectorAll("button")]
+				.filter(node => !element.contains(node))
+				.map(node => node.getBoundingClientRect())
+				.filter(rect => rect.width >= 16 && rect.height >= 16 && rect.top >= navRect.top - 1 && rect.bottom <= navRect.bottom + 1);
+			if (!others.length) return;
+			element.style.setProperty("--comfy-window-control-height", `${Math.round(median(others.map(rect => rect.height)))}px`);
+			element.style.translate = "";
+			const own = element.getBoundingClientRect();
+			const offset = median(others.map(rect => (rect.top + rect.bottom) / 2)) - (own.top + own.bottom) / 2;
+			element.style.translate = `0 ${Math.round(offset)}px`;
+		}
+
+		function mount() {
+			const nav = document.querySelector(".Root__globalNav");
+			if (!element || !nav) return;
+			if (!nav.contains(element)) (nav.querySelector("#global-nav-bar") ?? nav.firstElementChild ?? nav).appendChild(element);
+			align();
+		}
+
+		return {
+			get active() {
+				return Boolean(element);
+			},
+			align,
+			enable() {
+				if (element) return true;
+				const actions = windowControls.actions();
+				if (!actions.minimize || !actions.maximize || !actions.close) {
+					console.warn(
+						"[Comfy-Warning]: This Spotify version doesn't let themes minimize / maximize / close the window, so Spotify's own window controls stay. Run Comfy.WindowAPI() and share the output to add support."
+					);
+					return false;
+				}
+				element = document.createElement("div");
+				element.className = "comfy-window-controls";
+				element.append(
+					button("minimize", "Minimize", `<path d="M0 5.5h10"/>`, actions.minimize),
+					button("maximize", "Maximize", `<rect x="0.5" y="0.5" width="9" height="9"/>`, () =>
+						actions.restore && isMaximized() ? actions.restore() : actions.maximize()
+					),
+					button("close", "Close", `<path d="M0 0l10 10M10 0L0 10"/>`, actions.close)
+				);
+				waitForDeps(".Root__globalNav", mount, true);
+				remountTimer = setInterval(mount, 1000); // the top bar can be re-rendered
+				document.getElementById("main")?.classList.add("Comfy-Custom-Window-Controls");
+				windowControls.request("custom", { visible: false });
+				return true;
+			},
+			disable() {
+				if (!element) return;
+				clearInterval(remountTimer);
+				element.remove();
+				element = null;
+				document.getElementById("main")?.classList.remove("Comfy-Custom-Window-Controls");
+				windowControls.request("custom", null);
+			}
+		};
+	})();
+
 	// Auto-hide Top Bar
 	// Collapses the top bar and the native window controls, and shows them again when the pointer
 	// reaches the top edge of the window. CSS lives in assets/_top_bar.scss.
@@ -135,14 +348,12 @@ todo:
 		const hideDelay = 350; // ms the pointer has to stay below the top bar before it collapses
 		let enabled = false;
 		let collapsed = false;
-		let controlsResizable = true;
 		let hideTimer = null;
 		let trigger = null;
 		let sequence = 0;
 
 		const main = () => document.getElementById("main");
 		const nav = () => document.querySelector(".Root__globalNav");
-		const titlebarHeight = () => Number(getConfig("App-Titlebar-Height") || (Spicetify.Platform?.version >= "1.2.46.462" ? 64 : 40)) || 1;
 		const zoom = () => Number(getComputedStyle(document.documentElement).getPropertyValue("--zoom")) || 1;
 		// Two frames, so Spotify has drawn the resized window controls; the timeout covers a background
 		// window, where animation frames don't run
@@ -163,49 +374,21 @@ todo:
 			document.documentElement.style.setProperty("--comfy-topbar-autohide-gap-bottom", `${gap("Autohide-Topbar-Gap-Bottom")}px`);
 		}
 
-		// The native controls are centred within their own height, measured from the top of the window.
-		// Spotify's top bar contents aren't centred within the top bar, so measure where the search bar's
-		// centre really is and give the controls twice that height: both centres then line up.
+		// Spotify's native controls are centred within their own height, measured from the top of the
+		// window, and the top bar's contents aren't centred within the top bar. Find the centre line of
+		// the visible buttons / search bar (median, so hidden skip links etc. don't count) and give the
+		// controls twice that height: both centres then line up.
 		function shownControlsHeight() {
 			const bar = nav();
-			const anchor = bar?.querySelector("form, input, button");
-			if (!bar || !anchor) return titlebarHeight();
+			if (!bar) return null;
 			const barRect = bar.getBoundingClientRect();
-			const anchorRect = anchor.getBoundingClientRect();
-			const centre = (anchorRect.top + anchorRect.bottom) / 2 - barRect.top; // unaffected by the collapsed transform
-			return Math.max(1, Math.round(2 * centre * zoom()));
-		}
-
-		// Spotify sizes its native window controls with Platform.*.setTitlebarHeight (what the client
-		// itself calls) or the "update_titlebar" container message (what Spicetify uses, plain number).
-		// Try both; only give up when neither is available.
-		function findTitlebarApi() {
-			for (const key of Object.keys(Spicetify.Platform ?? {})) {
-				try {
-					const api = Spicetify.Platform[key];
-					if (api && typeof api.setTitlebarHeight === "function") return api;
-				} catch {}
-			}
-			return null;
-		}
-
-		async function resizeWindowControls(height) {
-			if (!controlsResizable) return;
-			await waitForDeps(["Spicetify.CosmosAsync"]);
-			const results = await Promise.allSettled([
-				(async () => {
-					const api = findTitlebarApi();
-					if (!api) throw new Error("setTitlebarHeight not found on Spicetify.Platform");
-					return api.setTitlebarHeight(height);
-				})(),
-				Spicetify.CosmosAsync.post("sp://messages/v1/container/control", { type: "update_titlebar", height: String(height) })
-			]);
-			console.debug("[Comfy-Debug]: Window controls height", height, results);
-			if (results.every(result => result.status === "rejected")) {
-				controlsResizable = false;
-				main()?.classList.add("Comfy-Static-Window-Controls");
-				console.warn("[Comfy-Warning]: Window controls can't be resized, they will stay visible:", results);
-			}
+			const centres = [...bar.querySelectorAll("button, input, form, a")]
+				.map(node => node.getBoundingClientRect())
+				.filter(rect => rect.width >= 16 && rect.height >= 16 && rect.top >= barRect.top - 1 && rect.bottom <= barRect.bottom + 1)
+				.map(rect => (rect.top + rect.bottom) / 2 - barRect.top) // unaffected by the collapsed transform
+				.sort((a, b) => a - b);
+			if (!centres.length) return null;
+			return Math.max(1, Math.round(2 * centres[Math.floor(centres.length / 2)] * zoom()));
 		}
 
 		// The top bar overlays the page while auto-hide is on, so give it the window background colour
@@ -219,10 +402,10 @@ todo:
 			}
 		}
 
-		async function showControls() {
+		function showControls() {
 			const height = shownControlsHeight();
-			document.documentElement.style.setProperty("--comfy-window-controls-height", `${height}px`);
-			await resizeWindowControls(height);
+			if (height) document.documentElement.style.setProperty("--comfy-window-controls-height", `${height}px`);
+			return windowControls.request("autohide", { visible: true, height });
 		}
 
 		async function setCollapsed(value) {
@@ -234,14 +417,16 @@ todo:
 			if (value) {
 				// Hide the top bar (and the patch it draws behind the controls) together with the controls
 				main()?.classList.add("Comfy-Topbar-Collapsed");
-				await resizeWindowControls(1);
+				await windowControls.request("autohide", { visible: false });
 			} else {
-				// Size the controls first and give Spotify a frame to draw them, then show the top bar,
-				// so both appear together
+				// Show the controls first and give Spotify a frame to draw them, then the top bar, so both
+				// appear together
 				updateBackground();
 				await showControls();
 				await nextFrame();
-				if (token === sequence) main()?.classList.remove("Comfy-Topbar-Collapsed");
+				if (token !== sequence) return;
+				main()?.classList.remove("Comfy-Topbar-Collapsed");
+				customWindowControls.align();
 			}
 		}
 
@@ -276,7 +461,7 @@ todo:
 			if (collapsed) return;
 
 			const bar = nav();
-			const barBottom = bar ? bar.getBoundingClientRect().bottom : titlebarHeight();
+			const barBottom = bar ? bar.getBoundingClientRect().bottom : 64;
 			if (event.clientY <= barBottom + 16 || isInUse()) {
 				cancelHide();
 				return;
@@ -297,10 +482,9 @@ todo:
 			// Re-apply sizes after the titlebar height or a gap setting changed
 			async refresh() {
 				applyGapVariables();
-				if (!enabled) return;
+				if (!enabled || collapsed) return;
 				await nextFrame();
-				if (collapsed) resizeWindowControls(1);
-				else showControls();
+				showControls();
 			},
 			enable() {
 				if (enabled) return;
@@ -329,7 +513,60 @@ todo:
 				sequence++; // cancel a reveal that is still waiting for the controls
 				collapsed = false;
 				main()?.classList.remove("Comfy-Topbar-Collapsed");
-				resizeWindowControls(titlebarHeight());
+				windowControls.request("autohide", null);
+			}
+		};
+	})();
+
+	// Immersive View
+	// Built-in version of OhItsTom's immersiveView extension, updated for Spotify 1.3.x: a top bar
+	// button (Ctrl+I, Esc to leave) that hides the top bar, library, right panel, playbar and window
+	// controls, and lets the main view take their space. CSS lives in assets/_main.scss.
+	const immersiveView = (() => {
+		const parts = ["Topbar", "Library", "Right-Panel", "Playbar", "Window-Controls"];
+		let active = false;
+		let button = null;
+		let shortcutsRegistered = false;
+
+		const hides = part => getConfig(`Immersive-Hide-${part}`) ?? true;
+
+		function apply() {
+			const main = document.getElementById("main");
+			if (!main) return;
+			main.classList.toggle("Comfy-Immersive", active);
+			for (const part of parts) main.classList.toggle(`Comfy-Immersive-Hide-${part}`, active && hides(part));
+			windowControls.request("immersive", active && hides("Window-Controls") ? { visible: false } : null);
+			if (button) {
+				button.label = active ? "Exit Immersive View" : "Enter Immersive View";
+				button.icon = active ? "minimize" : "fullscreen";
+			}
+			setConfig("Immersive-Active", active, undefined, true);
+		}
+
+		function toggle(value = !active) {
+			active = value;
+			apply();
+		}
+
+		return {
+			refresh: apply,
+			enable() {
+				waitForDeps(["Spicetify.Topbar.Button", "Spicetify.Keyboard"], () => {
+					if (button) return;
+					button = new Spicetify.Topbar.Button("Enter Immersive View", "fullscreen", () => toggle(), false, true);
+					button.tippy?.setProps?.({ placement: "bottom" });
+					if (!shortcutsRegistered) {
+						shortcutsRegistered = true;
+						Spicetify.Keyboard.registerShortcut({ key: "i", ctrl: true }, () => button && toggle());
+						Spicetify.Keyboard.registerShortcut("esc", () => button && active && toggle(false));
+					}
+					toggle(Boolean(getConfig("Immersive-Remember") && getConfig("Immersive-Active")));
+				});
+			},
+			disable() {
+				if (active) toggle(false);
+				button?.deregister?.();
+				button = null;
 			}
 		};
 	})();
@@ -1054,6 +1291,7 @@ todo:
 					{ label: "Cover Art" },
 					{ label: "Playbar" },
 					{ label: "Tracklist" },
+					{ label: "Immersive View" },
 					{ label: "Interface" },
 					{ label: "Colorscheme" }
 				],
@@ -1233,6 +1471,33 @@ todo:
 					min: "0",
 					condition: Spicetify.Platform.version >= "1.2.46.462",
 					callback: () => topbarAutohide.refresh()
+				},
+				{
+					type: Toggle,
+					name: "Custom-Window-Controls",
+					title: "Custom Window Controls",
+					desc: "Draws minimize / maximize / close inside the top bar, centred with the other buttons. Needs a Spotify version that lets themes control the window; otherwise Spotify's own buttons stay (see the console)",
+					defaultVal: true,
+					condition: document.documentElement.classList.contains("spotify__os--is-windows"),
+					callback: value =>
+						value && document.documentElement.classList.contains("spotify__os--is-windows") ? customWindowControls.enable() : customWindowControls.disable()
+				},
+				{
+					type: Toggle,
+					name: "Smooth-Header-Transitions-Snippet",
+					title: "Smooth Header Transitions",
+					desc: "Fades the page header colours and the sticky action bar instead of switching them instantly",
+					defaultVal: true
+				},
+				{
+					type: Input,
+					inputType: "number",
+					name: "Smooth-Header-Transition-Duration",
+					title: "Smooth Header Transition Duration",
+					desc: "Length of the header fade, in ms",
+					defaultVal: "600",
+					min: "0",
+					callback: value => document.documentElement.style.setProperty("--comfy-header-transition", value !== "" ? `${value}ms` : "")
 				},
 				{
 					type: Input,
@@ -1420,6 +1685,59 @@ todo:
 					title: "Horizontal Page Links",
 					defaultVal: false,
 					condition: Spicetify.Platform.version <= "1.2.46.462" && !document.querySelector(":root .global-nav")
+				}
+			]),
+			Spicetify.React.createElement(Section, { name: "Immersive View", filter }, [
+				{
+					type: Toggle,
+					name: "Immersive-View",
+					title: "Immersive View",
+					desc: "Adds a top bar button (or Ctrl+I, Esc to leave) that hides everything except the page you're on",
+					defaultVal: true,
+					callback: value => (value ? immersiveView.enable() : immersiveView.disable())
+				},
+				{
+					type: Toggle,
+					name: "Immersive-Hide-Topbar",
+					title: "Hide Top Bar",
+					defaultVal: true,
+					callback: () => immersiveView.refresh()
+				},
+				{
+					type: Toggle,
+					name: "Immersive-Hide-Library",
+					title: "Hide Library",
+					defaultVal: true,
+					callback: () => immersiveView.refresh()
+				},
+				{
+					type: Toggle,
+					name: "Immersive-Hide-Right-Panel",
+					title: "Hide Right Panel",
+					defaultVal: true,
+					callback: () => immersiveView.refresh()
+				},
+				{
+					type: Toggle,
+					name: "Immersive-Hide-Playbar",
+					title: "Hide Playbar",
+					defaultVal: true,
+					callback: () => immersiveView.refresh()
+				},
+				{
+					type: Toggle,
+					name: "Immersive-Hide-Window-Controls",
+					title: "Hide Window Controls",
+					defaultVal: true,
+					condition: document.documentElement.classList.contains("spotify__os--is-windows"),
+					callback: () => immersiveView.refresh()
+				},
+				{
+					type: Toggle,
+					name: "Immersive-Remember",
+					title: "Remember On Restart",
+					desc: "Start Spotify in Immersive View if it was on when you closed it",
+					defaultVal: false
 				}
 			]),
 			Spicetify.React.createElement(Section, { name: "Tracklist", filter }, [

@@ -103,7 +103,7 @@
 	display: none !important;
 }
 
-:root.spotify__container--is-desktop.spotify__os--is-windows:not(.fullscreen) #main.Autohide-Topbar-Snippet:not(.Comfy-Static-Window-Controls) .Root__globalNav::after {
+:root.spotify__container--is-desktop.spotify__os--is-windows:not(.fullscreen) #main.Autohide-Topbar-Snippet:not(.Comfy-Static-Window-Controls):not(.Comfy-Custom-Window-Controls) .Root__globalNav::after {
 	content: "";
 	position: absolute;
 	top: 0;
@@ -112,4 +112,60 @@
 	height: calc(var(--comfy-window-controls-height, var(--comfy-topbar-height, 64px)) / var(--zoom, 1));
 	backdrop-filter: brightness(2.12);
 	pointer-events: none;
+}
+
+// Custom Window Controls (Comfy Settings -> Interface -> Custom Window Controls)
+// Drawn inside the top bar by theme.script.js when Spotify lets themes control the window; Spotify's
+// own controls (and the brightness patch behind them) are hidden then.
+:root:has(#main.Comfy-Custom-Window-Controls:not(.Comfy-Static-Window-Controls)) body::after {
+	display: none !important;
+}
+
+:root #main.Comfy-Custom-Window-Controls .Root__globalNav {
+	padding-inline-end: 8px !important;
+}
+
+:root #main .comfy-window-controls {
+	display: flex;
+	align-items: center;
+	align-self: center;
+	gap: 4px;
+	margin-inline-start: 8px;
+	-webkit-app-region: no-drag;
+	app-region: no-drag;
+
+	.comfy-window-control {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: var(--comfy-window-control-height, 32px); // matched to the other top bar buttons by theme.script.js
+		padding: 0;
+		border: none;
+		background-color: transparent;
+		color: var(--spice-subtext);
+		cursor: pointer;
+		transition:
+			background-color 0.15s,
+			color 0.15s;
+
+		svg {
+			width: 10px;
+			height: 10px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1px;
+			overflow: visible;
+		}
+
+		&:hover {
+			background-color: rgba(var(--spice-rgb-selected-row), 0.1);
+			color: var(--spice-text);
+		}
+
+		&.comfy-window-control-close:hover {
+			background-color: #e81123;
+			color: #fff;
+		}
+	}
 }
