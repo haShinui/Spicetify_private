@@ -128,12 +128,16 @@ todo:
 	// Collapses the top bar and the native window controls, and slides them back in when the pointer
 	// reaches the top edge of the window. CSS lives in assets/_top_bar.scss.
 	const topbarAutohide = (() => {
-		const revealZone = 8; // px from the top edge of the window that reveal the top bar
+		// px from the top edge of the window that reveal the top bar. The top few px of a window that
+		// isn't maximized belong to Windows' resize border and never reach the page, so this has to be
+		// comfortably larger than that.
+		const revealZone = 20;
 		const hideDelay = 350; // ms the pointer has to stay below the top bar before it collapses
 		let enabled = false;
 		let collapsed = false;
 		let controlsResizable = true;
 		let hideTimer = null;
+		let trigger = null;
 
 		const titlebarHeight = () => getConfig("App-Titlebar-Height") || (Spicetify.Platform?.version >= "1.2.46.462" ? "64" : "40");
 
@@ -165,6 +169,7 @@ todo:
 			if (collapsed === value) return;
 			collapsed = value;
 			document.getElementById("main")?.classList.toggle("Comfy-Topbar-Collapsed", value);
+			if (trigger) trigger.hidden = !value;
 			if (!value) updateBackground();
 			resizeWindowControls(value ? 1 : titlebarHeight());
 		}
@@ -182,10 +187,19 @@ todo:
 			hideTimer = null;
 		}
 
+		function reveal() {
+			cancelHide();
+			setCollapsed(false);
+		}
+
+		// Spotify's search shortcut (Ctrl+K / Ctrl+L) focuses the search bar: show the top bar with it
+		function onFocusIn(event) {
+			if (event.target instanceof Element && event.target.closest(".Root__globalNav")) reveal();
+		}
+
 		function onPointerMove(event) {
 			if (event.clientY <= revealZone) {
-				cancelHide();
-				setCollapsed(false);
+				reveal();
 				return;
 			}
 			if (collapsed) return;
@@ -209,7 +223,16 @@ todo:
 			enable() {
 				if (enabled) return;
 				enabled = true;
+				// Invisible strip along the top edge. Spotify makes the top of the window a drag region,
+				// and drag regions swallow mouse events, so the strip opts out of dragging to receive them.
+				trigger = document.createElement("div");
+				trigger.className = "comfy-topbar-trigger";
+				trigger.style.setProperty("--comfy-topbar-trigger-height", `${revealZone}px`);
+				trigger.addEventListener("pointerenter", reveal);
+				trigger.addEventListener("pointermove", reveal);
+				document.body.appendChild(trigger);
 				document.addEventListener("pointermove", onPointerMove, true);
+				document.addEventListener("focusin", onFocusIn, true);
 				setCollapsed(true);
 			},
 			disable() {
@@ -217,6 +240,9 @@ todo:
 				enabled = false;
 				cancelHide();
 				document.removeEventListener("pointermove", onPointerMove, true);
+				document.removeEventListener("focusin", onFocusIn, true);
+				trigger?.remove();
+				trigger = null;
 				setCollapsed(false);
 			}
 		};
