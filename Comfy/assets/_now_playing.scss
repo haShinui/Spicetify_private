@@ -55,6 +55,9 @@
 	}
 
 	:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]) {
+		--comfy-playbar-gap: 10px; // space above the cover = space between cover and timers
+		--comfy-playbar-time-height: 16px;
+		--comfy-playbar-bar-height: 16px;
 		position: relative;
 		border-top: none;
 		flex-direction: column-reverse !important;
@@ -144,7 +147,7 @@
 			[data-testid="playback-progressbar"] {
 				grid-column: 1/3;
 				grid-area: bar;
-				height: var(--comfy-playbar-bar-height, 12px);
+				height: var(--comfy-playbar-bar-height, 16px);
 				width: auto;
 				min-width: 0;
 				max-width: none;
@@ -154,8 +157,23 @@
 				.x-progressBar-progressBarBg {
 					--bg-color: rgba(var(--spice-rgb-progress-bg), 0.5);
 					--fg-color: var(--spice-progress-fg);
-					--progress-bar-height: 12px;
+					--progress-bar-height: var(--comfy-playbar-bar-height, 16px);
 					--progress-bar-radius: 0;
+				}
+
+				// 1.3.x draws the visible bar at a fixed height inside a taller hit area; make every
+				// layer fill the strip so the bar is flush with the bottom edge of the window
+				.progress-bar,
+				[data-testid="progress-bar"],
+				.x-progressBar-progressBarBg,
+				.x-progressBar-sliderArea,
+				.x-progressBar-background,
+				.x-progressBar-foregroundWrapper,
+				.x-progressBar-fillColor,
+				.x-progressBar-foreground {
+					height: 100% !important;
+					margin-block: 0 !important;
+					padding-block: 0 !important;
 				}
 
 				.x-progressBar-fillColor,
@@ -203,24 +221,30 @@
 // padding around the playbar, so the space above the cover matches the space below it.
 // (The Nord snippets lay the playbar out themselves.)
 :root #main.Custom-Playbar-Snippet:not(.Playbar-Above-Right-Panel-Snippet):not(.Comfy-nord-Snippet):not(.Comfy-nord-flat-Snippet) .Root__top-container {
+	// Spotify's wrappers have a fixed height, which leaves extra space under the song info
 	.Root__now-playing-bar,
 	:has(> :is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"])) {
+		height: auto !important;
+		min-height: 0 !important;
+		max-height: none !important;
 		padding-top: 0 !important;
 		padding-bottom: 0 !important;
 	}
 
 	:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]) {
-		--comfy-playbar-time-height: 16px;
-		--comfy-playbar-bar-height: 12px;
 		height: auto !important;
 		min-height: 0 !important;
-		padding-top: 4px !important;
-		padding-bottom: calc(var(--comfy-playbar-time-height) + var(--comfy-playbar-bar-height) + 4px) !important;
+		padding-top: var(--comfy-playbar-gap) !important;
+		padding-bottom: calc(var(--comfy-playbar-gap) + var(--comfy-playbar-time-height) + var(--comfy-playbar-bar-height)) !important;
 
+		// Let the row shrink to its content (the cover) so the gaps above and below it are exactly --comfy-playbar-gap
 		.main-nowPlayingBar-nowPlayingBar,
 		> div:has([data-testid="player-controls"]) {
+			height: auto !important;
+			min-height: 0 !important;
 			padding-top: 0 !important;
 			padding-bottom: 0 !important;
+			align-items: center;
 		}
 	}
 }
