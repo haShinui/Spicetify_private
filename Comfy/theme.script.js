@@ -1260,6 +1260,35 @@ todo:
 					desc: "Comfy's out of box playbar design"
 				},
 				{
+					type: Input,
+					inputType: "number",
+					name: "Playbar-Gap-Top",
+					title: "Playbar Top Gap",
+					desc: "Space above the cover art, in px (Custom Playbar Layout)",
+					defaultVal: "10",
+					min: "0",
+					callback: value => document.documentElement.style.setProperty("--comfy-playbar-gap-top", value !== "" ? value + "px" : "")
+				},
+				{
+					type: Input,
+					inputType: "number",
+					name: "Playbar-Gap-Bottom",
+					title: "Playbar Bottom Gap",
+					desc: "Space between the cover art and the timers, in px. Can be negative (Custom Playbar Layout)",
+					defaultVal: "0",
+					callback: value => document.documentElement.style.setProperty("--comfy-playbar-gap-bottom", value !== "" ? value + "px" : "")
+				},
+				{
+					type: Input,
+					inputType: "number",
+					name: "Playbar-Progress-Height",
+					title: "Progress Bar Height",
+					desc: "Height of the full-width progress bar, in px (Custom Playbar Layout)",
+					defaultVal: "16",
+					min: "2",
+					callback: value => document.documentElement.style.setProperty("--comfy-playbar-bar-height", value !== "" ? value + "px" : "")
+				},
+				{
 					type: Toggle,
 					name: "Playbar-Above-Right-Panel-Snippet",
 					title: "Above Right Panel",

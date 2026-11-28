@@ -55,9 +55,6 @@
 	}
 
 	:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]) {
-		--comfy-playbar-gap: 10px; // space above the cover = space between cover and timers
-		--comfy-playbar-time-height: 16px;
-		--comfy-playbar-bar-height: 16px;
 		position: relative;
 		border-top: none;
 		flex-direction: column-reverse !important;
@@ -218,8 +215,15 @@
 // Custom Playbar Layout: spacing
 // The progress bar is pinned to the bottom edge of the window, with the timers right above it.
 // Reserve exactly that much room under the song info / controls and drop Spotify's own vertical
-// padding around the playbar, so the space above the cover matches the space below it.
-// (The Nord snippets lay the playbar out themselves.)
+// padding around the playbar. (The Nord snippets lay the playbar out themselves.)
+//
+// Adjustable live in Comfy Settings -> Playbar, or by setting these on :root (values in px):
+//   --comfy-playbar-gap-top      space above the cover art                     (default 10px)
+//   --comfy-playbar-gap-bottom   space between the cover art and the timers    (default 0px)
+//                                Spotify's row is already ~10px taller than the cover, so 0
+//                                matches the top gap; negative values are allowed
+//   --comfy-playbar-bar-height   progress bar height                           (default 16px)
+//   --comfy-playbar-time-height  height of the timer row                       (default 16px)
 :root #main.Custom-Playbar-Snippet:not(.Playbar-Above-Right-Panel-Snippet):not(.Comfy-nord-Snippet):not(.Comfy-nord-flat-Snippet) .Root__top-container {
 	// Spotify's wrappers have a fixed height, which leaves extra space under the song info
 	.Root__now-playing-bar,
@@ -234,10 +238,10 @@
 	:is(.main-nowPlayingBar-container, [data-testid="now-playing-bar"]) {
 		height: auto !important;
 		min-height: 0 !important;
-		padding-top: var(--comfy-playbar-gap) !important;
-		padding-bottom: calc(var(--comfy-playbar-gap) + var(--comfy-playbar-time-height) + var(--comfy-playbar-bar-height)) !important;
+		padding-top: var(--comfy-playbar-gap-top, 10px) !important;
+		padding-bottom: calc(var(--comfy-playbar-gap-bottom, 0px) + var(--comfy-playbar-time-height, 16px) + var(--comfy-playbar-bar-height, 16px)) !important;
 
-		// Let the row shrink to its content (the cover) so the gaps above and below it are exactly --comfy-playbar-gap
+		// Let the row shrink to its content
 		.main-nowPlayingBar-nowPlayingBar,
 		> div:has([data-testid="player-controls"]) {
 			height: auto !important;
