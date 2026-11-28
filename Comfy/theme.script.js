@@ -404,7 +404,6 @@ todo:
 
 		const main = () => document.getElementById("main");
 		const nav = () => document.querySelector(".Root__globalNav");
-		const zoom = () => Number(getComputedStyle(document.documentElement).getPropertyValue("--zoom")) || 1;
 		// Two frames, so Spotify has drawn the resized window controls; the timeout covers a background
 		// window, where animation frames don't run
 		const nextFrame = () =>
@@ -438,7 +437,8 @@ todo:
 				.map(rect => (rect.top + rect.bottom) / 2 - barRect.top) // unaffected by the collapsed transform
 				.sort((a, b) => a - b);
 			if (!centres.length) return null;
-			return Math.max(1, Math.round(2 * centres[Math.floor(centres.length / 2)] * zoom()));
+			// Spotify takes this height in CSS px (scaling by --zoom put the controls ~zoom x too low)
+			return Math.max(1, Math.round(2 * centres[Math.floor(centres.length / 2)]));
 		}
 
 		// The top bar overlays the page while auto-hide is on, so give it the window background colour
@@ -447,6 +447,13 @@ todo:
 				const color = element && getComputedStyle(element).backgroundColor;
 				if (color && color !== "transparent" && color !== "rgba(0, 0, 0, 0)") {
 					document.documentElement.style.setProperty("--comfy-topbar-bg", color);
+					// Spotify draws its window controls over a ~47% black layer (measured: the theme colour
+					// came out at 0.52-0.54x). Pre-brighten the area behind them so it ends up the same colour.
+					const channels = color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+					if (channels?.length === 3) {
+						const [r, g, b] = channels.map(channel => Math.min(255, Math.round(channel * 1.89)));
+						document.documentElement.style.setProperty("--comfy-window-controls-bg", `rgb(${r}, ${g}, ${b})`);
+					}
 					return;
 				}
 			}

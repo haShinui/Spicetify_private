@@ -49,7 +49,7 @@
 // resizes the native window controls with it (1px while collapsed).
 //   --comfy-topbar-autohide-gap-top / -bottom   space above / below the top bar's contents
 //   --comfy-window-controls-height              height the window controls were given (set by JS)
-:root #main.Autohide-Topbar-Snippet .Root__top-container:has(.Root__globalNav) {
+:root #main.Autohide-Topbar-Snippet .Root__top-container {
 	grid-template-rows: 0 0 minmax(0, 1fr) auto !important;
 
 	.Root__globalNav {
@@ -109,8 +109,10 @@
 	top: 0;
 	right: 0;
 	width: calc(135px / var(--zoom, 1));
-	height: calc(var(--comfy-window-controls-height, var(--comfy-topbar-height, 64px)) / var(--zoom, 1));
-	backdrop-filter: brightness(2.12);
+	height: var(--comfy-window-controls-height, calc(var(--comfy-topbar-height, 64px) / var(--zoom, 1)));
+	// Solid colour, pre-brightened by theme.script.js so it comes out as the top bar colour once
+	// Spotify darkens it (backdrop-filter didn't take effect inside the top bar)
+	background-color: var(--comfy-window-controls-bg, transparent);
 	pointer-events: none;
 }
 
